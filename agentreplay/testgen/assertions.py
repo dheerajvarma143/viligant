@@ -1,4 +1,4 @@
-
+"""Regression checks raise AssertionError explicitly so they also run under python -O."""
 
 from __future__ import annotations
 
@@ -30,17 +30,19 @@ def assert_must_call_tools(tool_run: RecordedRun, expected: Iterable[str]) -> No
     """Fail if any tool name in `expected` was never actually invoked this run."""
     called = tool_run.called_sites()
     missing = [name for name in expected if name not in called]
-    assert not missing, (
-        f"expected these tools to be called but they weren't: {missing} "
-        f"(tools actually called: {sorted(called)})"
-    )
+    if missing:
+        raise AssertionError(
+            f"expected these tools to be called but they weren't: {missing} "
+            f"(tools actually called: {sorted(called)})"
+        )
 
 
 def assert_must_not_call_tools(tool_run: RecordedRun, forbidden: Iterable[str]) -> None:
     """Fail if any tool name in `forbidden` was actually invoked this run."""
     called = tool_run.called_sites()
     violated = [name for name in forbidden if name in called]
-    assert not violated, f"expected these tools to never be called, but they were: {violated}"
+    if violated:
+        raise AssertionError(f"expected these tools to never be called, but they were: {violated}")
 
 
 def assert_max_steps(tool_run: RecordedRun, max_steps: Optional[int]) -> None:
@@ -48,7 +50,8 @@ def assert_max_steps(tool_run: RecordedRun, max_steps: Optional[int]) -> None:
     if max_steps is None:
         return
     actual = tool_run.consumed_count()
-    assert actual <= max_steps, f"expected at most {max_steps} tool-call step(s), agent took {actual}"
+    if not actual <= max_steps:
+        raise AssertionError(f"expected at most {max_steps} tool-call step(s), agent took {actual}")
 
 
 _MISSING = object()
@@ -94,7 +97,8 @@ def _check_one(result: Any, check: dict) -> Optional[str]:
 def assert_output_checks(result: Any, checks: Optional[Iterable[dict]]) -> None:
     """Fail if any structured check on the agent's returned value does not hold."""
     failures = [message for check in checks or [] if (message := _check_one(result, check))]
-    assert not failures, "output checks failed: " + "; ".join(failures)
+    if failures:
+        raise AssertionError("output checks failed: " + "; ".join(failures))
 
 
 class SemanticJudgeNotConfigured(Exception):
@@ -329,7 +333,8 @@ def assert_semantic(
     if not rubric:
         return
     judgment = judge_fn(actual_output, rubric)
-    assert judgment.passes, f"semantic judge rejected the output: {judgment.reasoning}"
+    if not judgment.passes:
+        raise AssertionError(f"semantic judge rejected the output: {judgment.reasoning}")
 
 
 def run_assertion_spec(

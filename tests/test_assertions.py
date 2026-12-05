@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from datetime import datetime, timezone
+from textwrap import dedent
 
 import pytest
 
@@ -38,6 +41,36 @@ def _run_with_calls(*names: str) -> RecordedRun:
 
 def _empty_run() -> RecordedRun:
     return RecordedRun([], span_type="tool")
+
+
+def test_regression_checks_stay_active_under_python_optimization():
+    # Use a fresh interpreter so Python compiles the SDK with optimization enabled.
+    script = dedent("""\
+        import pytest
+        from agentreplay.replay.store import RecordedRun
+        from agentreplay.testgen import assertions
+
+        span = {"id": "1", "type": "tool", "name": "search", "fingerprint": "fp"}
+        run = RecordedRun([span], span_type="tool")
+        run.resolve("search", {})
+
+        with pytest.raises(AssertionError, match="validate"):
+            assertions.assert_must_call_tools(run, ["validate"])
+        with pytest.raises(AssertionError, match="search"):
+            assertions.assert_must_not_call_tools(run, ["search"])
+        with pytest.raises(AssertionError, match="expected at most 0"):
+            assertions.assert_max_steps(run, 0)
+        with pytest.raises(AssertionError, match="output checks failed"):
+            assertions.assert_output_checks({"n": 2}, [{"path": "n", "op": "eq", "value": 1}])
+
+        def reject(output, rubric):
+            return assertions.SemanticJudgment(passes=False, reasoning="missing summary")
+
+        with pytest.raises(AssertionError, match="missing summary"):
+            assertions.assert_semantic("answer", "include a summary", judge_fn=reject)
+    """)
+    proc = subprocess.run([sys.executable, "-O", "-c", script], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
 
 
 # --- assert_no_exception ----------------------------------------------------
