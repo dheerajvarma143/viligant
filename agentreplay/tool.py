@@ -247,7 +247,7 @@ def tool(func: Optional[F] = None, *, name: Optional[str] = None) -> Any:
                         result = await fn(*args, **kwargs)
                     else:
                         result = await _await_unless_halted(guard, fn(*args, **kwargs), span_name)
-                except Exception as exc:
+                except (Exception, asyncio.CancelledError) as exc:
                     _finish(ctx, output=None, error=build_error_payload(exc))
                     raise
                 _finish(ctx, output=to_typed_json(result), error=None)
