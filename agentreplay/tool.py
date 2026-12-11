@@ -207,7 +207,9 @@ def tool(func: Optional[F] = None, *, name: Optional[str] = None) -> Any:
     Usable bare (`@agentreplay.tool`) or with a custom span name
     (`@agentreplay.tool(name="...")`). Works on both sync and async
     functions. When agentreplay isn't initialized or `enabled=False`, the
-    function is called directly with no recording overhead.
+    function is called directly with no recording overhead. Cancelling a
+    recorded async tool closes its span and propagates `asyncio.CancelledError`
+    to the caller.
 
     During an active `agentreplay.replay.replay_mode()` session, the real
     function is never called at all — the recorded output (or recorded
@@ -247,7 +249,7 @@ def tool(func: Optional[F] = None, *, name: Optional[str] = None) -> Any:
                         result = await fn(*args, **kwargs)
                     else:
                         result = await _await_unless_halted(guard, fn(*args, **kwargs), span_name)
-                except Exception as exc:
+                except (Exception, asyncio.CancelledError) as exc:
                     _finish(ctx, output=None, error=build_error_payload(exc))
                     raise
                 _finish(ctx, output=to_typed_json(result), error=None)

@@ -34,7 +34,7 @@ def build_response_payload(response: Any, streaming: bool) -> dict:
     return {"value": str(response)}
 
 
-def build_error_payload(exc: Exception) -> dict:
+def build_error_payload(exc: BaseException) -> dict:
     return {"type": type(exc).__name__, "message": str(exc)}
 
 

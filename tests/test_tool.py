@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 import agentreplay
@@ -90,6 +92,36 @@ async def test_async_exception_records_error_span_and_reraises():
     span = agentreplay.get_recorded_spans()[0]
     assert span.output is None
     assert span.error == {"type": "ValueError", "message": "nope"}
+
+
+async def test_cancelled_async_tool_restores_checkpoint_parent():
+    started = asyncio.Event()
+
+    @agentreplay.tool
+    async def child():
+        started.set()
+        await asyncio.Future()
+
+    @agentreplay.tool
+    async def parent():
+        try:
+            await child()
+        finally:
+            agentreplay.checkpoint("cleanup")
+
+    agentreplay.init(api_key="key", project_id="proj")
+    task = asyncio.create_task(parent())
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    agentreplay.checkpoint("after cancellation")
+    spans = agentreplay.get_recorded_spans()
+    assert spans[-1].parent_id is None
+    child_span, cleanup, parent_span, _ = spans
+    assert cleanup.parent_id == child_span.parent_id == parent_span.id
+    assert child_span.error["type"] == parent_span.error["type"] == "CancelledError"
 
 
 def test_nests_under_existing_parent_span():
